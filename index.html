@@ -183,7 +183,7 @@ function calc(){
  p.zones.forEach((z,i)=>{const t=z.r.reduce((a,b)=>a+(+b||0),0),el=$('sum'+i);
   if(z.mode=='amt'){const fu=+z.fund||0,fm=v=>z.fundC=='KRW'?won(v):usd(v);el.textContent='금액 합계 '+fm(t)+(fu?' / 총 예수금 '+fm(fu)+(Math.abs(fu-t)>0.005?' (남음 '+fm(fu-t)+')':''):'');el.className=''}
   else{const ok=Math.abs(t-100)<0.05;el.textContent='비율 합계 '+Math.round(t*100)/100+'%'+(ok?'':' (100%가 아닙니다)');el.className=ok?'':'red'}});
- R.forEach(r=>{const e=$('zones').querySelector(`[data-z="${r.zi}"] [data-qd="${r.ri}"]`);if(e)e.textContent='수량 '+r.q.toLocaleString()+'주'});
+ R.forEach(r=>{const e=$('zones').querySelector(`[data-z="${r.zi}"] [data-qd="${r.ri}"]`);if(e){const pm=p.zones[r.zi].pm=='price';e.textContent=(!pm&&r.price>0?'매수가 $'+n2(r.price)+' · ':'')+'수량 '+r.q.toLocaleString()+'주'}});
  const head=['회차','매수가','전고점 대비 하락률','비율','매수 수량','보유 수량','매수금(달러)','매수금(원)','누적 매수금(달러)','누적 매수금(원)','평단가','손실률','손실금(달러)','손실금(원)','잔고(달러)','잔고(원)'];
  $('tbl').innerHTML='<thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+R.map((r,i)=>{
   const red=r.loss<-0.005?'red':'';
@@ -300,11 +300,11 @@ function sCalc(skip){
   return `<tr style="--c:${COL[r.zi%COL.length]}" class="${r.start?'z ':''}${hit(r)?'hit':''}"><td>${hit(r)?'✓ ':''}${i+1}차 <small>${esc(r.name)}</small></td>${cells.map(([v,cl])=>`<td class="${cl||''}">${v}</td>`).join('')}</tr>`}).join('')+'</tbody>';
  const box=(a,v,s,cl='')=>`<div><span>${a}</span><b class="${cl}">${v}</b><span>${s||''}</span></div>`,last=R[R.length-1],next=R.find(r=>!hit(r));
  sFirstUI(skip);
- R.forEach(r=>{const e=$('sZones').querySelector(`[data-sz="${r.zi}"] [data-qd="${r.ri}"]`);if(e)e.textContent='수량 '+r.q.toLocaleString()+'주'});
+ R.forEach(r=>{const e=$('sZones').querySelector(`[data-sz="${r.zi}"] [data-qd="${r.ri}"]`);if(e){const z=p.zones[r.zi],pm=z.pm=='price';e.textContent=(!pm&&r.price>0?'매도가 $'+n2(r.price):'')+(z.mode=='qty'?'':(!pm&&r.price>0?' · ':'')+'수량 '+r.q.toLocaleString()+'주')}});
  $('sNow').innerHTML=!(avg>0&&total>0&&last)?'<div><span>평단가와 보유 수량을 입력해 주세요.</span></div>':box('평단가','$'+n2(avg),total.toLocaleString()+'주','blue')+box('총 매도 예정',usd(last.amt),won(last.amt*p.fx))+box('예상 실현수익',usd(last.gain),won(last.gain*p.fx),k(last.gain))+box('남는 수량',last.left.toLocaleString()+'주')+(c>0?box('현재 수익률',((c/avg-1)*100).toFixed(1)+'%','',k(c-avg))+box('도달 회차',R.filter(hit).length+'차')+box('다음 매도가',next?'$'+n2(next.price):'없음',next?'':'전 회차 도달'):'');
 }
 const sI=(l,k,v,t='number',ro=false)=>`<label>${l}<input data-s="${k}" type="${t}" step="any" value="${ez(v)}"${ro?' readonly':''}></label>`;
-const sRI=z=>{const m=z.mode||'ratio',pr=z.pm=='price',cu=z.amtC=='KRW'?'₩ 원':'$ 달러';if(!(pr||m=='qty'||m=='amt'||m=='ratio'))return'';return z.r.map((v,j)=>`<div class="rr"><span class="rn">${j+1}회차</span>${pr?sI('매도가($)','p'+j,(z.p||[])[j]):''}${m=='qty'?sI('매도 수량(주)','r'+j,v):m=='ratio'?sI('매도 비율(%)','r'+j,v):m=='amt'?`<label>매도 금액(${cu})<input data-s="r${j}" type="text" inputmode="decimal" data-num value="${fmt(v||'')}"></label>`:''}${m=='qty'?'':`<span class="qd" data-qd="${j}"></span>`}</div>`).join('')};
+const sRI=z=>{const m=z.mode||'ratio',pr=z.pm=='price',cu=z.amtC=='KRW'?'₩ 원':'$ 달러';if(!(pr||m=='qty'||m=='amt'||m=='ratio'))return'';return z.r.map((v,j)=>`<div class="rr"><span class="rn">${j+1}회차</span>${pr?sI('매도가($)','p'+j,(z.p||[])[j]):''}${m=='qty'?sI('매도 수량(주)','r'+j,v):m=='ratio'?sI('매도 비율(%)','r'+j,v):m=='amt'?`<label>매도 금액(${cu})<input data-s="r${j}" type="text" inputmode="decimal" data-num value="${fmt(v||'')}"></label>`:''}<span class="qd" data-qd="${j}"></span></div>`).join('')};
 function clampRound(z,j,el,p,box){const zi=+box.dataset.sz,lim=$('slim'+zi),zq=Math.floor(+z.qty||0);if(lim)lim.textContent='';if(!(zq>0))return;
  let max=null,unit='';
  if(z.mode=='qty'){max=Math.max(0,zq-z.r.reduce((a,x,i)=>a+(i==j?0:Math.floor(+x||0)),0));unit='주'}
