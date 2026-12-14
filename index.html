@@ -53,11 +53,19 @@ summary{color:var(--acc)}.sold{color:#f78fb3}
 .exbar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px;align-items:center}.exmsg{color:var(--sub)}
 .rd{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text);margin:8px 0}.rd input{width:auto;margin:0}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;max-width:min(92vw,420px)}dialog h3{margin:0 0 6px}dialog::backdrop{background:rgba(0,0,0,.6)}
+#lock{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}.lockbox{width:min(100%,340px);text-align:center}.lockbox input{width:100%;margin:6px 0;font-size:18px;text-align:center}.lnk{background:none;border:none;color:var(--sub);text-decoration:underline}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.top h1{margin:0}.top small{color:var(--gain)}
 </style>
 </head>
 <body>
-<main>
-<h1>Trade Plan</h1>
+<div id="lock"><div class="lockbox"><h2>Trade Plan</h2><p id="lockMsg"></p>
+<input id="lockPw" type="password" placeholder="비밀번호" autocomplete="current-password">
+<input id="lockPw2" type="password" placeholder="비밀번호 확인" style="display:none" autocomplete="new-password">
+<input id="lockHint" type="text" placeholder="힌트 (비밀번호 자체는 쓰지 마세요)" style="display:none">
+<p><button id="lockGo">열기</button></p><p><small id="lockErr" class="red"></small></p>
+<button id="lockHintBtn" class="lnk">힌트 보기</button><p><small id="lockHintTxt"></small></p></div></div>
+<main hidden>
+<div class="top"><h1>Trade Plan</h1><span><small id="lockState"></small> <button id="pwChange">비밀번호</button> <button id="lockNow">잠그기</button></span></div>
 <div class="tabs"><button id="mBuy" aria-pressed="true">매수 계획</button><button id="mSell" aria-pressed="false">매도 계획</button></div>
 <div id="buy">
 <div class="tabs" id="tabs"></div>
@@ -116,6 +124,13 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 <h2>유의 사항</h2>
 <textarea id="notes" rows="7" aria-label="유의 사항"></textarea>
 </main>
+<dialog id="pwDlg"><h3>비밀번호 변경</h3>
+<label>현재 비밀번호<input id="pwOld" type="password" autocomplete="current-password"></label>
+<label>새 비밀번호 (4자 이상, 비우면 그대로)<input id="pwNew" type="password" autocomplete="new-password"></label>
+<label>새 비밀번호 확인<input id="pwNew2" type="password" autocomplete="new-password"></label>
+<label>비밀번호 힌트<input id="pwHint" type="text"></label>
+<p><button id="pwOk">변경</button> <button id="pwNo">취소</button></p><small id="pwMsg" class="red"></small></dialog>
+
 <dialog id="exDlg"><h3>저장</h3>
 <p><b>파일 형식</b></p>
 <label class="rd"><input type="radio" name="exF" value="xlsx" checked> 엑셀 (.xlsx) <small>한셀에서도 열려요</small></label>
@@ -156,10 +171,10 @@ function rows(p){
  const out=[];let price=0,qty=0,cost=0;
  const peak=toUsd(+p.peak||0,p.peakC,p.fx);
  p.zones.forEach((z,zi)=>{const am=z.mode=='amt',tot=am?z.r.reduce((a,b)=>a+(+b||0),0):0;z.r.forEach((ratio,i)=>{
-  price=z.pm=='price'?(+(z.p||[])[i]||0):out.length?price*(1-Math.abs(z.step)/100):peak*(1-Math.abs(p.first)/100);
+  price=z.pm=='price'?(+(z.p||[])[i]||0):(i==0&&+z.sp>0)?+z.sp:out.length?price*(1-Math.abs(z.step)/100):peak*(1-Math.abs(p.first)/100);
   const budget=am?toUsd(+ratio||0,z.fundC,p.fx):toUsd(z.fund,z.fundC,p.fx)*ratio/100,q=price>0?Math.floor(budget/price+1e-9):0,amt=q*price;qty+=q;cost+=amt;
   const val=price*qty;
-  out.push({zi,name:z.name,start:i==0&&out.length>0,price,drop:peak>0?(price/peak-1)*100:0,ratio:am?(tot?ratio/tot*100:0):ratio,q,qty,amt,cost,avg:cost?cost/qty:0,val,loss:val-cost});
+  out.push({zi,ri:i,name:z.name,start:i==0&&out.length>0,price,drop:peak>0?(price/peak-1)*100:0,ratio:am?(tot?ratio/tot*100:0):ratio,q,qty,amt,cost,avg:cost?cost/qty:0,val,loss:val-cost});
  })});
  return out;
 }
@@ -168,6 +183,7 @@ function calc(){
  p.zones.forEach((z,i)=>{const t=z.r.reduce((a,b)=>a+(+b||0),0),el=$('sum'+i);
   if(z.mode=='amt'){const fu=+z.fund||0,fm=v=>z.fundC=='KRW'?won(v):usd(v);el.textContent='금액 합계 '+fm(t)+(fu?' / 총 예수금 '+fm(fu)+(Math.abs(fu-t)>0.005?' (남음 '+fm(fu-t)+')':''):'');el.className=''}
   else{const ok=Math.abs(t-100)<0.05;el.textContent='비율 합계 '+Math.round(t*100)/100+'%'+(ok?'':' (100%가 아닙니다)');el.className=ok?'':'red'}});
+ R.forEach(r=>{const e=$('zones').querySelector(`[data-z="${r.zi}"] [data-qd="${r.ri}"]`);if(e)e.textContent='수량 '+r.q.toLocaleString()+'주'});
  const head=['회차','매수가','전고점 대비 하락률','비율','매수 수량','보유 수량','매수금(달러)','매수금(원)','누적 매수금(달러)','누적 매수금(원)','평단가','손실률','손실금(달러)','손실금(원)','잔고(달러)','잔고(원)'];
  $('tbl').innerHTML='<thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+R.map((r,i)=>{
   const red=r.loss<-0.005?'red':'';
@@ -199,14 +215,14 @@ function clampBuy(z,j,el,box){const lim=$('blim'+box.dataset.z);if(lim)lim.textC
  if(z.mode=='ratio'){max=Math.max(0,Math.round((100-z.r.reduce((a,x,i)=>a+(i==j?0:+x||0),0))*100)/100);unit='%';why='합계가 100%를 넘을 수 없어요.'}
  else if(z.mode=='amt'){const f=+z.fund||0;if(!(f>0))return;max=Math.max(0,Math.round((f-z.r.reduce((a,x,i)=>a+(i==j?0:+x||0),0))*100)/100);unit=z.fundC=='KRW'?'원':'달러';why='총 예수금을 넘을 수 없어요.'}
  if(max!=null&&(+z.r[j]||0)>max){z.r[j]=max;el.value=el.dataset.num!=null?fmt(max):max;if(lim)lim.textContent=why+' 최대 '+max.toLocaleString()+unit+(unit=='원'?'으로':'로')+' 조정했어요.'}}
-const buyRI=z=>{const m=z.mode||'ratio',pr=z.pm=='price',cu=z.fundC=='KRW'?'₩ 원':'$ 달러';if(!(pr||m=='amt'||m=='ratio'))return'';return z.r.map((v,j)=>`<div class="rr"><span class="rn">${j+1}회차</span>${pr?inp('매수가($)','p'+j,(z.p||[])[j]):''}${m=='amt'?`<label>예수금 금액(${cu})<input data-k="r${j}" type="text" inputmode="decimal" data-num value="${fmt(v||'')}"></label>`:m=='ratio'?inp('예수금 비율(%)','r'+j,v):''}</div>`).join('')};
+const buyRI=z=>{const m=z.mode||'ratio',pr=z.pm=='price',cu=z.fundC=='KRW'?'₩ 원':'$ 달러';if(!(pr||m=='amt'||m=='ratio'))return'';return z.r.map((v,j)=>`<div class="rr"><span class="rn">${j+1}회차</span>${pr?inp('매수가($)','p'+j,(z.p||[])[j]):''}${m=='amt'?`<label>예수금 금액(${cu})<input data-k="r${j}" type="text" inputmode="decimal" data-num value="${fmt(v||'')}"></label>`:m=='ratio'?inp('예수금 비율(%)','r'+j,v):''}<span class="qd" data-qd="${j}"></span></div>`).join('')};
 const money=(label,key,val,c,ro)=>`<label>${label}<span class="money"><input data-k="${key}" type="text" inputmode="decimal" data-num${ro?' readonly':''} value="${fmt(val||'')}"><select data-money="${key}"><option value="USD">$ 달러</option><option value="KRW"${c=='KRW'?' selected':''}>₩ 원</option></select></span></label>`;
 const inp=(label,key,val,type='number')=>`<label>${label}<input data-k="${key}" type="${type}" step="any" value="${ez(val)}"></label>`;
 function draw(){
  const p=P();
  $('tabs').innerHTML=S.plans.map((_,i)=>`<button aria-pressed="${i==S.tab}" data-i="${i}">${esc(_.name||'계획 '+(i+1))}</button>`).join('')+'<button data-add="1">+ 계획 추가</button>';
  $('form').innerHTML=`<label>계획 이름<input data-k="name" type="text" placeholder="계획 ${S.tab+1}" value="${esc(p.name||'')}"></label>`+inp('종목','sym',p.sym,'text')+money('전고점','peak',p.peak,p.peakC)+inp('첫 매수 하락률(%)','first',p.first)+inp('환율(원)','fx',p.fx);
- $('zones').innerHTML=p.zones.map((z,i)=>{const pr=z.pm=='price';return `<div class="zone" data-z="${i}" style="--c:${COL[i%COL.length]}"><div class="grid">${inp('예수금 종류','name',z.name,'text')+money('총 예수금','fund',z.fund,z.fundC)+(pr?'':inp('하락비율(%)','step',z.step))+inp('총 회차','n',z.r.length||'')+`<label>배분 방식<select data-zmode style="display:block;width:100%">${[['eq','회차마다 같은 금액'],['up','뒤 회차일수록 많이'],['ratio','직접 입력(비율 %)'],['amt','직접 입력(금액)']].map(([v,t])=>`<option value="${v}"${(z.mode||'ratio')==v?' selected':''}>${t}</option>`).join('')}</select></label><label>매수가 입력 방식<select data-zpm style="display:block;width:100%"><option value="rate">하락비율로 계산</option><option value="price"${pr?' selected':''}>매수가 직접 입력</option></select></label>`}</div><div class="rounds"><span class="ri">${buyRI(z)}</span><button data-act="add">+ 차수</button><button data-act="pop">- 차수</button><button data-act="zdel">예수금 삭제</button></div><small id="sum${i}"></small> <small class="red" id="blim${i}"></small></div>`}).join('');
+ $('zones').innerHTML=p.zones.map((z,i)=>{const pr=z.pm=='price';return `<div class="zone" data-z="${i}" style="--c:${COL[i%COL.length]}"><div class="grid">${inp('예수금 종류','name',z.name,'text')+money('총 예수금','fund',z.fund,z.fundC)+(pr?'':inp('하락비율(%)','step',z.step)+inp('매수 시작가($)','sp',z.sp))+inp('총 회차','n',z.r.length||'')+`<label>배분 방식<select data-zmode style="display:block;width:100%">${[['eq','회차마다 같은 금액'],['up','뒤 회차일수록 많이'],['ratio','직접 입력(비율 %)'],['amt','직접 입력(금액)']].map(([v,t])=>`<option value="${v}"${(z.mode||'ratio')==v?' selected':''}>${t}</option>`).join('')}</select></label><label>매수가 입력 방식<select data-zpm style="display:block;width:100%"><option value="rate">하락비율로 계산</option><option value="price"${pr?' selected':''}>매수가 직접 입력</option></select></label>`}</div><div class="rounds"><span class="ri">${buyRI(z)}</span><button data-act="add">+ 차수</button><button data-act="pop">- 차수</button><button data-act="zdel">예수금 삭제</button></div><small id="sum${i}"></small> <small class="red" id="blim${i}"></small></div>`}).join('');
  $('reset').hidden=p.orig==null;$('del').hidden=S.plans.length<2;
  $('cur').value=fmt(S.cur);firstUI();$('curC').value=S.curC||'USD';$('notes').value=S.notes;calc();
 }
@@ -263,7 +279,7 @@ function sRows(p){
  const prin=avg*total;
  p.zones.forEach((z,zi)=>{const qm=z.mode=='qty',am=z.mode=='amt',zq=Math.floor(+z.qty||0),qs=am?null:qm?z.r.map(x=>Math.floor(+x||0)):split(zq,z.r),zt=qs?qs.reduce((a,b)=>a+b,0):0,za=am?z.r.reduce((a,b)=>a+(+b||0),0):0;let zs=0;
   z.r.forEach((x,i)=>{
-   price=z.pm=='price'?(+(z.p||[])[i]||0):out.length?price*(1+Math.abs(z.step)/100):avg*(1+Math.abs(+p.first||+z.step||0)/100);
+   price=z.pm=='price'?(+(z.p||[])[i]||0):(i==0&&+z.sp>0)?+z.sp:out.length?price*(1+Math.abs(z.step)/100):avg*(1+Math.abs(+p.first||+z.step||0)/100);
    let q;if(am){q=price>0?Math.floor(toUsd(+x||0,z.amtC,p.fx)/price+1e-9):0;if(zq>0)q=Math.min(q,Math.max(0,zq-zs))}else q=qs[i];zs+=q;sold+=q;const a=q*price,pl=q*(price-avg);amt+=a;gain+=pl;
    out.push({zi,ri:i,name:z.name,start:i==0&&out.length>0,g:avg?(price/avg-1)*100:0,cum:prin>0?gain/prin*100:0,price,ratio:qm?(zt?q/zt*100:0):am?(za?(+x||0)/za*100:0):+x||0,q,left:total-sold,a,amt,pl,gain});
   })});
@@ -301,7 +317,7 @@ function sdraw(){
  const p=SP();
  $('sTabs').innerHTML=S.sells.map((x,i)=>`<button aria-pressed="${i==S.sTab}" data-i="${i}">${esc(sName(x,i))}</button>`).join('')+'<button data-add="1">+ 계획 추가</button>';
  $('sForm').innerHTML=`<label>계획 이름<input data-s="name" type="text" placeholder="매도 계획 ${S.sTab+1}" value="${esc(p.name||'')}"></label>`+sI('종목','sym',p.sym,'text')+`<label>평단가<span class="money"><input data-s="avg" type="text" inputmode="decimal" data-num value="${fmt(p.avg)}"><select data-smoney="avg"><option value="USD">$ 달러</option><option value="KRW"${p.avgC=='KRW'?' selected':''}>₩ 원</option></select></span></label>`+sI('첫 매도 수익률(%)','first',p.first)+sI('첫 매도가($)','firstp','')+sI('환율(원)','fx',p.fx);
- $('sZones').innerHTML=p.zones.map((z,i)=>{const pr=z.pm=='price';return `<div class="zone" data-sz="${i}" style="--c:${COL[i%COL.length]}"><div class="grid">${sI('매도 종목 이름','name',z.name,'text')+sI('종목 총 수량(주)','qty',z.qty)+(pr?'':sI('상승비율(%)','step',z.step))+sI('총 회차','n',z.r.length||'')+`<label>배분 방식<select data-szmode style="display:block;width:100%">${[['eq','회차마다 같은 수량'],['up','뒤 회차일수록 많이'],['ratio','직접 입력(비율 %)'],['qty','직접 입력(수량)'],['amt','직접 입력(금액)']].map(([v,t])=>`<option value="${v}"${(z.mode||'ratio')==v?' selected':''}>${t}</option>`).join('')}</select></label>${z.mode=='amt'?`<label>매도 금액 통화<select data-szc style="display:block;width:100%"><option value="USD">$ 달러</option><option value="KRW"${z.amtC=='KRW'?' selected':''}>₩ 원</option></select></label>`:''}<label>매도가 입력 방식<select data-szpm style="display:block;width:100%"><option value="rate">상승비율로 계산</option><option value="price"${pr?' selected':''}>매도가 직접 입력</option></select></label>`}</div><div class="rounds"><span class="ri">${sRI(z)}</span><button data-sact="add">+ 차수</button><button data-sact="pop">- 차수</button><button data-sact="zdel">종목 삭제</button></div><small id="ssum${i}"></small> <small class="red" id="slim${i}"></small></div>`}).join('');
+ $('sZones').innerHTML=p.zones.map((z,i)=>{const pr=z.pm=='price';return `<div class="zone" data-sz="${i}" style="--c:${COL[i%COL.length]}"><div class="grid">${sI('매도 종목 이름','name',z.name,'text')+sI('종목 총 수량(주)','qty',z.qty)+(pr?'':sI('상승비율(%)','step',z.step)+sI('매도 시작가($)','sp',z.sp))+sI('총 회차','n',z.r.length||'')+`<label>배분 방식<select data-szmode style="display:block;width:100%">${[['eq','회차마다 같은 수량'],['up','뒤 회차일수록 많이'],['ratio','직접 입력(비율 %)'],['qty','직접 입력(수량)'],['amt','직접 입력(금액)']].map(([v,t])=>`<option value="${v}"${(z.mode||'ratio')==v?' selected':''}>${t}</option>`).join('')}</select></label>${z.mode=='amt'?`<label>매도 금액 통화<select data-szc style="display:block;width:100%"><option value="USD">$ 달러</option><option value="KRW"${z.amtC=='KRW'?' selected':''}>₩ 원</option></select></label>`:''}<label>매도가 입력 방식<select data-szpm style="display:block;width:100%"><option value="rate">상승비율로 계산</option><option value="price"${pr?' selected':''}>매도가 직접 입력</option></select></label>`}</div><div class="rounds"><span class="ri">${sRI(z)}</span><button data-sact="add">+ 차수</button><button data-sact="pop">- 차수</button><button data-sact="zdel">종목 삭제</button></div><small id="ssum${i}"></small> <small class="red" id="slim${i}"></small></div>`}).join('');
  $('sFrom').innerHTML=S.plans.map((x,i)=>`<option value="${i}">${esc(x.name||'계획 '+(i+1))}</option>`).join('');
  $('sCur').value=fmt(S.sCur||'');$('sCurC').value=S.sCurC||'USD';
  $('sDel').hidden=S.sells.length<2;
@@ -317,7 +333,7 @@ $('sell').addEventListener('input',e=>{
  else if(el.id=='sCur')S.sCur=el.value.replace(/[^\d.]/g,'');
  else if(k){
   const box=el.closest('[data-sz]'),o=box?p.zones[box.dataset.sz]:p,v=el.dataset.num!=null?el.value.replace(/[^\d.]/g,''):el.value,m=k.match(/^r(\d+)$/);
-  if(m){o.r[m[1]]=+v||0;clampRound(o,+m[1],el,p,box)}else if(/^p\d+$/.test(k))(o.p=o.p||[])[k.slice(1)]=+v||0;else if(k=='n'&&box){setN(o,+v||0);box.querySelector('.ri').innerHTML=sRI(o)}else if(['first','step','fx','qty'].includes(k))o[k]=+v||0;else o[k]=k=='sym'?v.toUpperCase():v;
+  if(m){o.r[m[1]]=+v||0;clampRound(o,+m[1],el,p,box)}else if(/^p\d+$/.test(k))(o.p=o.p||[])[k.slice(1)]=+v||0;else if(k=='n'&&box){setN(o,+v||0);box.querySelector('.ri').innerHTML=sRI(o)}else if(['first','step','fx','qty','sp'].includes(k))o[k]=+v||0;else o[k]=k=='sym'?v.toUpperCase():v;
   if(k=='fx'&&!box)p.fxManual=true;
   if(k=='name'&&!box)$('sTabs').querySelector(`[data-i="${S.sTab}"]`).textContent=sName(p,S.sTab);
  }
@@ -425,10 +441,43 @@ async function doExport(k,type,direct){const d=exData(k);if(!d.rows.length)throw
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:d.title});return''}
   if(navigator.share){await navigator.share({title:d.title,text:d.title+'\n'+exTsv(d)});return''}}catch(e){if(e.name=='AbortError')return''}
  try{await navigator.clipboard.writeText(exTsv(d));return'표를 복사했어요. 원하는 곳에 붙여넣으세요.'}catch(e){return'이 화면에서는 공유가 막혀 있어요. 이미지나 PDF로 저장해서 보내 주세요.'}}
+const LK='tpLock',enc=s=>new TextEncoder().encode(s),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),hasSub=()=>!!(window.crypto&&crypto.subtle);
+async function hashPw(pw,salt,method){
+ if(method=='pbkdf2'){const k=await crypto.subtle.importKey('raw',enc(pw),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc(salt),iterations:100000,hash:'SHA-256'},k,256))}
+ let h1=0xdeadbeef,h2=0x41c6ce57;const t=salt+pw;for(let r=0;r<3000;r++)for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(h2>>>0).toString(16)+(h1>>>0).toString(16)}
+const getLock=()=>{try{return JSON.parse(localStorage.getItem(LK))}catch(e){return null}};
+async function setPw(pw,hint){const salt=window.crypto&&crypto.getRandomValues?hex(crypto.getRandomValues(new Uint8Array(12))):Math.random().toString(36).slice(2)+Date.now(),method=hasSub()?'pbkdf2':'weak';localStorage.setItem(LK,JSON.stringify({salt,method,h:await hashPw(pw,salt,method),hint:hint||''}))}
+async function checkPw(pw){const l=getLock();if(!l)return false;if(l.method=='pbkdf2'&&!hasSub())throw new Error('nosubtle');return await hashPw(pw,l.salt,l.method)==l.h}
+let bad=0,until=0;const lerr=t=>{$('lockErr').textContent=t};
+function lockUI(){const l=getLock();$('lockMsg').textContent=l?'비밀번호를 입력하세요.':'처음 사용하는 것 같아요. 앱을 열 때 쓸 비밀번호를 정하고, 잊었을 때 떠올릴 수 있는 힌트를 적어 주세요. (비밀번호는 4자 이상)';$('lockPw2').style.display=l?'none':'';$('lockHint').style.display=l?'none':'';$('lockHint').value='';$('lockHintBtn').style.display=l?'':'none';$('lockHintTxt').textContent='';$('lockPw').value=$('lockPw2').value='';lerr('');$('lockGo').textContent=l?'열기':'설정하고 시작'}
+const unlock=()=>{$('lock').style.display='none';document.querySelector('main').hidden=false};
+let exBusy=0;
+function lockNow(){['exDlg','pwDlg'].forEach(i=>{const d=$(i);if(d&&d.open)d.close()});document.querySelector('main').hidden=true;$('lock').style.display='flex';lockUI();$('lockPw').focus()}
+$('lockGo').onclick=async()=>{const l=getLock(),pw=$('lockPw').value;
+ try{
+  if(!l){if(pw.length<4)return lerr('비밀번호는 4자 이상으로 정해 주세요.');if(pw!=$('lockPw2').value)return lerr('비밀번호 확인이 맞지 않아요.');const hh=$('lockHint').value.trim();if(!hh)return lerr('힌트를 적어 주세요. 비밀번호를 잊었을 때 도움이 돼요.');if(hh.toLowerCase().includes(pw.toLowerCase()))return lerr('힌트에 비밀번호가 그대로 들어 있어요. 다르게 적어 주세요.');await setPw(pw,hh);unlock();return}
+  if(Date.now()<until)return lerr('잠시 후 다시 시도해 주세요.');
+  if(await checkPw(pw)){bad=0;unlock()}else{bad++;if(bad>=5){until=Date.now()+30000;bad=0;lerr('5번 틀렸어요. 30초 뒤에 다시 시도해 주세요.')}else lerr('비밀번호가 맞지 않아요.')}
+ }catch(e){lerr('이 환경에서는 비밀번호를 확인할 수 없어요. 처음 설정했던 주소와 브라우저에서 열어 주세요.')}};
+['lockPw','lockPw2','lockHint'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key=='Enter')$('lockGo').onclick()}));
+$('lockNow').onclick=lockNow;
+const autoLock=()=>{if(getLock()&&!document.querySelector('main').hidden&&!exBusy)lockNow()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)autoLock()});
+window.addEventListener('pagehide',autoLock);
+$('lockHintBtn').onclick=()=>{const l=getLock();$('lockHintTxt').textContent=l&&l.hint?'힌트: '+l.hint:'저장된 힌트가 없어요.'};
+$('pwChange').onclick=()=>{['pwOld','pwNew','pwNew2'].forEach(i=>$(i).value='');$('pwHint').value=(getLock()||{}).hint||'';$('pwMsg').textContent='';$('pwDlg').showModal()};
+$('pwNo').onclick=()=>$('pwDlg').close();
+$('pwOk').onclick=async()=>{const m=t=>{$('pwMsg').textContent=t},n=$('pwNew').value,h=$('pwHint').value.trim();
+ try{if(!(await checkPw($('pwOld').value)))return m('현재 비밀번호가 맞지 않아요.')}catch(e){return m('이 환경에서는 확인할 수 없어요.')}
+ if(n&&n.length<4)return m('새 비밀번호는 4자 이상으로 정해 주세요.');if(n&&n!=$('pwNew2').value)return m('새 비밀번호 확인이 맞지 않아요.');
+ if(!h)return m('힌트를 적어 주세요.');const pw=n||$('pwOld').value;if(h.toLowerCase().includes(pw.toLowerCase()))return m('힌트에 비밀번호가 그대로 들어 있어요.');
+ await setPw(pw,h);$('pwDlg').close();$('lockState').textContent=n?'비밀번호와 힌트를 바꿨어요.':'힌트를 바꿨어요.';setTimeout(()=>{$('lockState').textContent=''},4000)};
+lockUI();
 let exK='buy';
 const exMsg=(k,t)=>{const m=document.querySelector('#'+k+' .exmsg');if(m)m.textContent=t};
-async function runEx(k,type,direct){exMsg(k,'만드는 중…');
- try{exMsg(k,await doExport(k,type,direct)||'')}catch(err){exMsg(k,err&&(err.code=='declined'||err.name=='AbortError')?'저장을 취소했어요.':err&&err.message=='empty'?'내보낼 회차가 없어요. 먼저 계획을 입력해 주세요.':type=='xlsx'&&!window.XLSX?'엑셀 파일을 만들려면 인터넷 연결이 필요해요. CSV나 PDF는 바로 저장돼요.':'저장하지 못했어요. 다른 형식을 써 보세요.')}}
+async function runEx(k,type,direct){exMsg(k,'만드는 중…');exBusy++;
+ try{exMsg(k,await doExport(k,type,direct)||'')}catch(err){exMsg(k,err&&(err.code=='declined'||err.name=='AbortError')?'저장을 취소했어요.':err&&err.message=='empty'?'내보낼 회차가 없어요. 먼저 계획을 입력해 주세요.':type=='xlsx'&&!window.XLSX?'엑셀 파일을 만들려면 인터넷 연결이 필요해요. CSV나 PDF는 바로 저장돼요.':'저장하지 못했어요. 다른 형식을 써 보세요.')}finally{setTimeout(()=>exBusy--,5000)}}
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('button');if(!t)return;
  if(t.dataset.save!=null){exK=t.closest('#buy,#sell').id;loadJS(XL).catch(()=>{});$('exDlg').showModal();return}
  if(t.id=='exNo'){$('exDlg').close();return}
